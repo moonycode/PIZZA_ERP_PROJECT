@@ -95,14 +95,14 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
         );
 
-        http.formLogin(form -> form
-                .loginPage("/loginView")
-                .loginProcessingUrl("/login")
-                .usernameParameter("managerId")
-                .passwordParameter("pw")
-                .successHandler(loginSuccessHandler)
-                .failureUrl("/loginView")
-        );
+//        http.formLogin(form -> form
+//                .loginPage("/loginView")
+//                .loginProcessingUrl("/login")
+//                .usernameParameter("managerId")
+//                .passwordParameter("pw")
+//                .successHandler(loginSuccessHandler)
+//                .failureUrl("/loginView")
+//        );
 
         http.exceptionHandling(ex -> ex.accessDeniedHandler(new AccessDeniedHandler() {
             @Override
