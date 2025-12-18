@@ -7,50 +7,109 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
 
     <style>
-        body {
-            background-color: #fbf7ec;
-        }
-
-        .logo-box {
-            width: 240px;
-            height: 150px;
-        }
+        body { background-color: #fbf7ec; }
+        .logo-box { width: 240px; height: 150px; }
     </style>
 </head>
 
 <body class="d-flex justify-content-center align-items-center vh-100">
 
 <div class="text-center">
-
-
     <div class="logo-box d-flex justify-content-center align-items-center mx-auto mb-5">
         <img src="/image/logo.png" class="img-fluid" alt="회사 로고">
     </div>
 
     <h1 class="fw-bold mb-5">로그인</h1>
 
-
-    <form action="/login" method="post" class="mx-auto" style="max-width: 360px;">
-
+    <!-- ✅ 세션 로그인(/login) 제출 제거 -->
+    <form id="loginForm" class="mx-auto" style="max-width: 360px;">
         <div class="row mb-3 justify-content-center">
             <label class="col-3 col-form-label text-end">아이디</label>
             <div class="col-7">
-                <input type="text" name="managerId" class="form-control">
+                <input type="text" id="managerId" name="managerId" class="form-control" autocomplete="username">
             </div>
         </div>
 
         <div class="row mb-3 justify-content-center">
             <label class="col-3 col-form-label text-end">비밀번호</label>
             <div class="col-7">
-                <input type="password" name="pw" class="form-control">
+                <input type="password" id="pw" name="pw" class="form-control" autocomplete="current-password">
             </div>
         </div>
 
+        <div id="loginError" class="text-danger small mb-2" style="display:none;"></div>
+
         <button type="submit" class="btn btn-warning px-4 mt-3">로그인</button>
-
     </form>
-
 </div>
+
+<script>
+    (function(){
+        'use strict';
+
+        const TOKEN_KEY = 'ACCESS_TOKEN';
+        const ROLE_KEY  = 'ACCESS_ROLE';
+
+        const form = document.getElementById('loginForm');
+        const idEl = document.getElementById('managerId');
+        const pwEl = document.getElementById('pw');
+        const err  = document.getElementById('loginError');
+
+        function showError(msg){
+            err.textContent = msg;
+            err.style.display = 'block';
+        }
+
+        form.addEventListener('submit', async function(e){
+            e.preventDefault();
+            err.style.display = 'none';
+
+            const managerId = (idEl.value || '').trim();
+            const pw = (pwEl.value || '').trim();
+
+            if(!managerId || !pw){
+                showError('아이디/비밀번호를 입력해 주세요.');
+                return;
+            }
+
+            try{
+                const res = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json;charset=UTF-8' },
+                    body: JSON.stringify({ managerId: managerId, pw: pw })
+                });
+
+                if(!res.ok){
+                    let msg = '로그인 실패';
+                    try{
+                        const data = await res.json();
+                        msg = data.error || data.message || msg;
+                    }catch(ignore){}
+                    showError(msg);
+                    return;
+                }
+
+                const data = await res.json();
+                // ✅ 세션/쿠키 안 쓰고 브라우저 저장소에 토큰 저장
+                localStorage.setItem(TOKEN_KEY, data.token);
+                localStorage.setItem(ROLE_KEY, data.role);
+
+                // ✅ 역할별 첫 페이지 이동 (LoginSuccessHandler 대체)
+                if(data.role === 'ROLE_ADMIN' || data.role === 'ROLE_MANAGER'){
+                    location.href = '/manager/salesMain';
+                }else if(data.role === 'ROLE_STORE'){
+                    location.href = '/store/storeSalesMain';
+                }else{
+                    location.href = '/manager/salesMain';
+                }
+
+            }catch(e){
+                console.error(e);
+                showError('서버 오류로 로그인에 실패했습니다.');
+            }
+        });
+    })();
+</script>
 
 </body>
 </html>

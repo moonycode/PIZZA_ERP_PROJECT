@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
     <title>매출관리 SPA (본사)</title>
@@ -9,13 +9,12 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+
     <script src="/js/util.js"></script>
     <script src="/js/modalStoreSearch.js"></script>
 
     <style>
-        header {
-            position: fixed; top: 0; left: 0; width: 100%; z-index: 2000;
-        }
+        header { position: fixed; top: 0; left: 0; width: 100%; z-index: 2000; }
         body { background-color: #fdfdfd; padding-top: 65px !important; }
 
         .layout-container { max-width:1500px; margin:0 auto; }
@@ -33,7 +32,7 @@
 </head>
 
 <body>
-<header th:insert="fragments/toolBar :: toolBar"></header>
+<header th:insert="~{fragments/toolBar :: toolBar}"></header>
 <div class="p-2 layout-container">
 
     <div class="mt-3 px-2">
@@ -153,11 +152,9 @@
     </div>
 </div>
 
-<th:block th:replace="fragments/modalStoreSearch :: modalStoreSearch"></th:block>
+<th:block th:replace="~{fragments/modalStoreSearch :: modalStoreSearch}"></th:block>
 
 <script>
-
-
     function updateKpiTitles(storeNo){
         if(storeNo){
             $(".kpi-title").eq(2).text("평균 단가");
@@ -165,8 +162,6 @@
             $(".kpi-title").eq(2).text("평균 직영점 매출");
         }
     }
-
-    $(document).on("click", "#logoutBtn", () => location.href="/logout");
 
     $(document).on("change", "#startInput", function () {
         const start = $(this).val();
@@ -184,7 +179,6 @@
         }
     });
 
-
     function updateModeButtons(mode){
         $("#chartBtn").toggleClass("btn-warning", mode==="chart")
             .toggleClass("btn-outline-secondary", mode!=="chart");
@@ -197,7 +191,6 @@
 
     $("#chartBtn").on("click", ()=>updateModeButtons("chart"));
     $("#listBtn").on("click", ()=>updateModeButtons("list"));
-
 
     function updatePeriodInputs(type){
         const box = $("#periodInputs");
@@ -221,7 +214,6 @@
     $("input[name='period']").on("change", function(){
         updatePeriodInputs($(this).attr("id"));
     });
-
 
     let mainChart;
 
@@ -252,7 +244,6 @@
         });
     }
 
-
     function loadKPI(type, start, end, storeNo){
         const sn = storeNo ? `&storeNo=${storeNo}` : "";
         fetchUtil(`/KPI?type=${type}&startDate=${start}&endDate=${end}${sn}`, data => {
@@ -277,7 +268,6 @@
         });
     }
 
-
     $("#getSalesBtn").on("click", function () {
         const type = $("input[name='period']:checked").attr("id");
         const start = $("#startInput").val();
@@ -291,7 +281,7 @@
 
         loadTrend(type, start, end, storeNo);
         loadKPI(type, start, end, storeNo);
-        loadMenuRatio(start, end, storeNo);   // ★ 메뉴비중 함께 업데이트
+        loadMenuRatio(start, end, storeNo);
     });
 
     let top5Chart;
@@ -395,7 +385,6 @@
         });
     }
 
-
     let listCurrentPage = 1;
 
     function loadList(page){
@@ -478,10 +467,7 @@
         location.href = `/salesDetailUI?storeNo=${storeNo}&salesDate=${date}`;
     });
 
-
-    /* --------------------- 초기 로딩 --------------------- */
     $(function () {
-
         const params = new URLSearchParams(location.search);
         const storeNo = params.get("storeNo");
         const storeName = params.get("storeName");
@@ -533,8 +519,6 @@
         loadList(1);
     });
 
-
-
     $("#resetBtn").on("click",function(){
         $("#day").prop("checked", true);
         updatePeriodInputs("day");
@@ -564,15 +548,13 @@
         $("#startInput").val(s);
         $("#endInput").val(e);
 
-        /* ★ 직영점 입력 초기화 */
         $("#storeInput").val("");
         $("#storeInput").data("storeno", null);
 
         loadTrend("day", s, e);
         loadKPI("day", s, e);
-        loadMenuRatio(s, e, null);   // ★ 전체 기준으로 초기화
+        loadMenuRatio(s, e, null);
     });
-
 
     $("#storeInput").on("click", function () {
         StoreSearchModal.open(
@@ -584,11 +566,9 @@
         );
     });
 
-
     function loadPage(page){
         loadList(page);
     }
-
 </script>
 
 </body>

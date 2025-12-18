@@ -3,14 +3,11 @@ package com.erp.auth;
 import com.erp.ajwt.JwtAuthenticationFilter;
 import com.erp.ajwt.JwtBasicAuthenticationFilter;
 import com.erp.ajwt.JwtTokenService;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.annotation.Order;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -19,101 +16,95 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-
-import java.io.IOException;
+import org.springframework.security.web.context.NullSecurityContextRepository;
 
 @Configuration
 @EnableWebSecurity
-@EnableMethodSecurity(securedEnabled = true)
+@EnableMethodSecurity(prePostEnabled = true, securedEnabled = true)
 @RequiredArgsConstructor
 public class SecurityConfig {
 
-    private final LoginSuccessHandler loginSuccessHandler;
     private final PrincipalDetailsService principalDetailsService;
     private final JwtTokenService jwtTokenService;
+
+    @Value("${jwt.header:Authorization}")
+    private String jwtHeader;
+
+    @Value("${jwt.prefix:Bearer }")
+    private String jwtPrefix;
 
     @Bean
     public BCryptPasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
-    // ✅ 커스텀 필터에서 AuthenticationManager 필요
     @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration ac) throws Exception {
         return ac.getAuthenticationManager();
     }
 
-    /**
-     * 1) /api/** : JWT 체인 (세션 사용 안 함)
-     */
     @Bean
-    @Order(1)
-    public SecurityFilterChain apiChain(HttpSecurity http, AuthenticationManager am) throws Exception {
-
-        http.securityMatcher("/api/**");
+    public SecurityFilterChain filterChain(HttpSecurity http, AuthenticationManager am) throws Exception {
 
         http.csrf(csrf -> csrf.disable());
+
+        // ✅ 세션/쿠키 기반 인증 완전 OFF
         http.sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+
+        // ✅ SecurityContext도 세션에 저장하지 않게(= JSESSIONID 유발 최소화)
+        http.securityContext(sc -> sc.securityContextRepository(new NullSecurityContextRepository()));
+
+        // ✅ requestCache(로그인페이지로 저장/리다이렉트)도 OFF
+        http.requestCache(rc -> rc.disable());
+
         http.formLogin(form -> form.disable());
         http.httpBasic(basic -> basic.disable());
+        http.logout(logout -> logout.disable());
 
-        // ✅ /api/login : JSON 로그인 -> JWT 발급
-        http.addFilterAt(new JwtAuthenticationFilter(am, jwtTokenService),
-                UsernamePasswordAuthenticationFilter.class);
+        // ✅ 인증/인가 실패 시 HTML 리다이렉트 말고 JSON으로
+        http.exceptionHandling(ex -> ex
+                .authenticationEntryPoint((req, res, e) -> {
+                    res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    res.setContentType("application/json;charset=UTF-8");
+                    res.getWriter().write("{\"message\":\"UNAUTHORIZED\"}");
+                })
+                .accessDeniedHandler((req, res, e) -> {
+                    res.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    res.setContentType("application/json;charset=UTF-8");
+                    res.getWriter().write("{\"message\":\"FORBIDDEN\"}");
+                })
+        );
 
-        // ✅ 그 외 /api/** : JWT 검증 + SecurityContext 도장 (BasicAuthenticationFilter 스타일)
-        http.addFilterAfter(new JwtBasicAuthenticationFilter(am, jwtTokenService, principalDetailsService),
-                JwtAuthenticationFilter.class);
+        // ✅ /api/login(로그인) 필터
+        http.addFilterAt(
+                new JwtAuthenticationFilter(am, jwtTokenService, jwtHeader, jwtPrefix),
+                UsernamePasswordAuthenticationFilter.class
+        );
 
+        // ✅ 매 요청 Authorization 검사 → SecurityContext에 Authentication 도장
+        http.addFilterBefore(
+                new JwtBasicAuthenticationFilter(am, jwtTokenService, principalDetailsService, jwtHeader, jwtPrefix),
+                UsernamePasswordAuthenticationFilter.class
+        );
+
+        // ✅ “페이지(html)”는 토큰을 헤더로 못 붙이므로 서버에서 막을 수가 없음(쿠키 없으면).
+        //    대신 “데이터 API”만 인증 필수로 막고, 화면은 JS가 401/403이면 /loginView로 보내는 방식으로 갑니다.
         http.authorizeHttpRequests(auth -> auth
+                .requestMatchers("/loginView", "/noPermission", "/error",
+                        "/image/**", "/css/**", "/js/**").permitAll()
                 .requestMatchers("/api/login").permitAll()
-                // 필요하면 여기에서 /api 경로별 권한을 설계하세요
-                .anyRequest().authenticated()
+
+                // ✅ 인증이 필요한 “데이터 엔드포인트들”
+                .requestMatchers("/api/**").authenticated()
+                .requestMatchers("/salesDetail", "/salesList", "/KPI", "/salesChart",
+                        "/totalStoreSales", "/menuRatio").authenticated()
+                .requestMatchers("/store/menuRatio", "/store/salesList", "/store/KPI", "/store/salesChart").authenticated()
+                .requestMatchers("/admin/member/**").authenticated()
+
+                // 나머지(페이지)는 일단 permit
+                .anyRequest().permitAll()
         );
-
-        return http.build();
-    }
-
-    /**
-     * 2) UI : 기존 formLogin(세션) 그대로 유지
-     */
-    @Bean
-    @Order(2)
-    public SecurityFilterChain uiChain(HttpSecurity http) throws Exception {
-
-        http.csrf(csrf -> csrf.disable());
-
-        http.authorizeHttpRequests(auth ->
-                auth
-                        .requestMatchers("/image/**", "/css/**", "/js/**").permitAll()
-                        .requestMatchers("/loginView").permitAll()
-                        .requestMatchers("/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/manager/**").hasAnyRole("ADMIN", "MANAGER")
-                        .requestMatchers("/store/**").hasRole("STORE")
-                        .anyRequest().authenticated()
-        );
-
-//        http.formLogin(form -> form
-//                .loginPage("/loginView")
-//                .loginProcessingUrl("/login")
-//                .usernameParameter("managerId")
-//                .passwordParameter("pw")
-//                .successHandler(loginSuccessHandler)
-//                .failureUrl("/loginView")
-//        );
-
-        http.exceptionHandling(ex -> ex.accessDeniedHandler(new AccessDeniedHandler() {
-            @Override
-            public void handle(HttpServletRequest request,
-                               HttpServletResponse response,
-                               AccessDeniedException accessDeniedException) throws IOException, ServletException {
-                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                // ✅ 정문님 코드에 오타처럼 보이던 부분 수정: "/noP ermission" -> "/noPermission"
-                request.getRequestDispatcher("/noPermission").forward(request, response);
-            }
-        }));
 
         return http.build();
     }

@@ -26,7 +26,6 @@ public class JwtTokenService {
         this.expirationMs = expirationMs;
     }
 
-    /** 로그인 성공 시 JWT 생성 */
     public String createToken(PrincipalDetails pd) {
         String managerId = pd.getUsername();
         String role = pd.getManager().getRole();
@@ -39,7 +38,6 @@ public class JwtTokenService {
                 .sign(algorithm);
     }
 
-    /** JWT 검증 후 managerId 꺼내기 */
     public String verifyAndGetManagerId(String rawToken) {
         return JWT.require(algorithm)
                 .build()
