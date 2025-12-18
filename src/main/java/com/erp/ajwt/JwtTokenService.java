@@ -1,6 +1,7 @@
 package com.erp.ajwt;
 
 import com.auth0.jwt.JWT;
+import com.auth0.jwt.interfaces.DecodedJWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.erp.auth.PrincipalDetails;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,11 +39,20 @@ public class JwtTokenService {
                 .sign(algorithm);
     }
 
+    /**
+     * 토큰 검증 후 managerId 추출.
+     * - claim("managerId") 우선
+     * - 없으면 subject로 fallback (구버전 토큰 호환)
+     */
     public String verifyAndGetManagerId(String rawToken) {
-        return JWT.require(algorithm)
+        DecodedJWT jwt = JWT.require(algorithm)
                 .build()
-                .verify(rawToken)
-                .getClaim("managerId")
-                .asString();
+                .verify(rawToken);
+
+        String id = jwt.getClaim("managerId").asString();
+        if (id == null || id.isBlank()) {
+            id = jwt.getSubject();
+        }
+        return id;
     }
 }

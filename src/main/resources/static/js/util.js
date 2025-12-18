@@ -41,7 +41,6 @@
         }
 
         return _fetch(input, init).then(function(res){
-            // 로그인 API 자체는 여기서 강제 이동시키지 않는 게 편함(원하면 제거 가능)
             const url = (typeof input === 'string') ? input : (input && input.url) ? input.url : '';
 
             if (res.status === 401) {
@@ -63,14 +62,17 @@
 
 /* =========================
  *  fetchUtil (JSON/텍스트 안전)
+ *  - ✅ res.ok가 아니면 action을 실행하지 않아서
+ *    화면 JS가 "성공 데이터"로 가정하고 터지는 문제를 막음
  * ========================= */
 function fetchUtil(url, action, method="GET", data=null){
-    const options = { method: method };
+    const options = { method: method, headers: {} };
 
     if (data instanceof FormData) {
         options.body = data;
+        // FormData는 Content-Type 자동 설정
     } else if (method !== "GET" && data !== null) {
-        options.headers = { "Content-Type" : "application/json" };
+        options.headers["Content-Type"] = "application/json";
         options.body = JSON.stringify(data);
     }
 
@@ -79,22 +81,26 @@ function fetchUtil(url, action, method="GET", data=null){
             const ct = (res.headers.get("content-type") || "");
             let body;
 
-            if (ct.includes("application/json")) {
-                body = await res.json();
-            } else {
-                body = await res.text();
+            if (ct.includes("application/json")) body = await res.json();
+            else body = await res.text();
+
+            // ✅ 실패 응답이면 action 호출 안 함 (페이지 깨짐 방지)
+            if (!res.ok) {
+                console.error("[fetchUtil] FAIL", res.status, url, body);
+                return;
             }
 
-            // 기존 코드 호환: 객체면 status/ok 붙여주기
+            // 기존 코드 호환: 객체/배열이면 status/ok 붙여주기
             if (body && typeof body === "object") {
                 body.status = res.status;
                 body.ok = res.ok;
-                return body;
+                action(body);
+                return;
             }
-            return { status: res.status, ok: res.ok, body: body };
+
+            action({ status: res.status, ok: res.ok, body: body });
         })
-        .then(action)
-        .catch(err => console.error(err));
+        .catch(err => console.error("[fetchUtil] ERROR", url, err));
 }
 
 
@@ -164,28 +170,23 @@ $(function(){
     const $tb = $("#erp-toolbar");
     if ($tb.length === 0) return;
 
-    // 로그아웃: 서버 /logout 호출 대신 토큰 삭제 후 로그인 화면
     $(document).off("click", "#logoutBtn").on("click", "#logoutBtn", function(){
         window.Auth.logout();
     });
 
-    // 역할별 메뉴 노출: data-roles="ROLE_ADMIN,ROLE_MANAGER"
     function applyRole(role){
-        // 기본: data-roles 있는 건 모두 숨기고, role 포함된 것만 보여줌
         $("[data-roles]").each(function(){
             const roles = (($(this).attr("data-roles") || "")).split(",").map(s => s.trim());
             if (roles.includes(role)) $(this).show();
             else $(this).hide();
         });
 
-        // 드롭다운 내부 a들도 role 처리
         $(".dropdown-menu a[data-roles]").each(function(){
             const roles = (($(this).attr("data-roles") || "")).split(",").map(s => s.trim());
             if (roles.includes(role)) $(this).show();
             else $(this).hide();
         });
 
-        // data-roles 없는 링크는 기본 노출
         $(".dropdown-menu a:not([data-roles])").show();
     }
 
@@ -196,9 +197,8 @@ $(function(){
 
         applyRole(role);
 
-        // 우측 표시
         if (role === "ROLE_STORE") {
-            $("#tb-branchLabel").text(""); // 본사 표시 X
+            $("#tb-branchLabel").text("");
             $("#tb-storeName").text(me.storeName || "");
         } else {
             $("#tb-branchLabel").text("본사");
@@ -206,7 +206,6 @@ $(function(){
         }
         $("#tb-managerName").text(me.managerName || "");
 
-        // 홈 링크 세팅(로고/매출조회)
         if (role === "ROLE_STORE") {
             $("#tb-logoLink").attr("href", "/store/storeSalesMain");
             $("#tb-salesHomeLink").attr("href", "/store/storeSalesMain");

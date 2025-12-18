@@ -38,10 +38,10 @@ public class SalesRestController {
             @RequestParam String startDate,
             @RequestParam String endDate,
             @RequestParam(required = false) String storeName,
-            @RequestParam(defaultValue = "1") int page     // UI에서 보낸 page 번호 (1-based)
+            @RequestParam(defaultValue = "1") int page
     ) {
 
-        Pageable pageable = PageRequest.of(page - 1, 10); // 10개 고정
+        Pageable pageable = PageRequest.of(page - 1, 10);
 
         Page<SalesListDTO> result =
                 salesListService.getSalesList(startDate, endDate, storeName, pageable);
@@ -64,15 +64,14 @@ public class SalesRestController {
         return salesKPIService.getKPIByDate(type, startDate, endDate, storeNo);
     }
 
-    @GetMapping("salesChart")
+    @GetMapping("/salesChart")
     public SalesChartDTO getSalesChart(
             @RequestParam String startDate,
             @RequestParam String endDate,
             @RequestParam String type,
             @RequestParam(required = false) Long storeNo
-
     ) {
-        return salesChartService.getSalesChartByDate(startDate,endDate,type, storeNo);
+        return salesChartService.getSalesChartByDate(startDate, endDate, type, storeNo);
     }
 
     @GetMapping("/totalStoreSales")
