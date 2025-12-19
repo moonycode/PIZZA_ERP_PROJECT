@@ -1,5 +1,4 @@
 <div th:fragment="toolBar">
-
     <style>
         html, body { margin: 0; padding: 0; }
 
@@ -15,18 +14,8 @@
             box-sizing: border-box;
         }
 
-        .left-section {
-            display: flex;
-            align-items: center;
-            gap: 20px;
-        }
-
-        .right-section {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            font-size: 15px;
-        }
+        .left-section { display: flex; align-items: center; gap: 20px; }
+        .right-section { display: flex; align-items: center; gap: 12px; font-size: 15px; }
 
         .tb-logo { height: 50px; }
 
@@ -61,8 +50,9 @@
             z-index: 20;
         }
 
+        /* ✅ 여기서 display:none 제거 */
         .dropdown-menu a {
-            display: none;          /* 기본 숨김: JS가 역할 보고 열어줌 */
+            display: block;
             padding: 8px 14px;
             font-size: 14px;
             color: #333;
@@ -71,21 +61,21 @@
         }
 
         .dropdown-menu a:hover { background-color: #eef7f0; }
-
         .dropdown:hover .dropdown-menu { display: block; }
-
     </style>
+
     <div class="top-bar" id="erp-toolbar">
         <div class="left-section">
-
-            <a id="tb-logoLink" href="/loginView">
+            <!-- ✅ 로고 링크는 1개만: util.js가 역할에 맞게 href를 세팅 -->
+            <a id="tb-logoLink" href="#">
                 <img src="/image/logo.png" alt="회사 로고" class="tb-logo">
             </a>
 
             <div class="menu-item dropdown">
                 <span>매출 ▾</span>
                 <div class="dropdown-menu">
-                    <a id="tb-salesHomeLink" href="/loginView">매출 조회</a>
+                    <!-- ✅ 매출 조회도 1개만 -->
+                    <a id="tb-salesHomeLink" href="#">매출 조회</a>
                     <a href="/sales/salesOrderUI">주문 조회</a>
                 </div>
             </div>
@@ -95,35 +85,33 @@
                 <div class="dropdown-menu">
                     <a href="/item/get">품목 조회</a>
 
-                    <a href="/manager/stock/storeItem" data-roles="ROLE_MANAGER,ROLE_ADMIN">재고 현황 조회</a>
-                    <a href="/store/stock/storeItem" data-roles="ROLE_STORE">재고 현황 조회</a>
+                    <!-- ✅ 재고 현황/변동도 1개만: util.js가 역할별로 href 교체 -->
+                    <a id="tb-storeItemLink" href="#">재고 현황 조회</a>
+                    <a id="tb-storeStockLink" href="#">재고 변동 조회</a>
 
-                    <a href="/manager/stock/storeStock" data-roles="ROLE_MANAGER,ROLE_ADMIN">재고 변동 조회</a>
-                    <a href="/store/stock/storeStock" data-roles="ROLE_STORE">재고 변동 조회</a>
+                    <!-- 역할별 메뉴는 class로만 구분 -->
+                    <a class="role-store-only" href="/itemOrder/itemOrder">발주</a>
+                    <a class="role-store-only" href="/itemOrder/itemOrderList">발주 내역 조회</a>
 
-                    <a href="/itemOrder/itemOrder" data-roles="ROLE_STORE">발주</a>
-                    <a href="/itemOrder/itemOrderList" data-roles="ROLE_STORE">발주 내역 조회</a>
-
-                    <a href="/itemOrder/itemOrderListManager" data-roles="ROLE_MANAGER">발주 내역 조회</a>
-                    <a href="/itemOrder/itemPropose" data-roles="ROLE_MANAGER">발주 제안</a>
+                    <a class="role-manager-only" href="/itemOrder/itemOrderListManager">발주 내역 조회</a>
+                    <a class="role-manager-only" href="/itemOrder/itemPropose">발주 제안</a>
                 </div>
             </div>
 
             <div class="menu-item dropdown">
                 <span>메뉴 ▾</span>
                 <div class="dropdown-menu">
-                    <a href="/menu/menuAddUI" data-roles="ROLE_MANAGER,ROLE_ADMIN">메뉴 등록</a>
+                    <a class="role-hq-only" href="/menu/menuAddUI">메뉴 등록</a>
                     <a href="/menu/menuUI">메뉴 조회</a>
-                    <a href="/manager/storeMenu" data-roles="ROLE_MANAGER,ROLE_ADMIN">판매 메뉴 관리</a>
-                    <a href="/store/storeMenu" data-roles="ROLE_STORE">판매 메뉴 관리</a>
+                    <a id="tb-storeMenuLink" href="#">판매 메뉴 관리</a>
                 </div>
             </div>
 
-            <div class="menu-item" data-roles="ROLE_MANAGER,ROLE_ADMIN" onclick="location.href='/storeListUI'">
+            <div class="menu-item role-hq-only" onclick="location.href='/storeListUI'">
                 <span>직영점 목록</span>
             </div>
 
-            <div class="menu-item dropdown" data-roles="ROLE_ADMIN">
+            <div class="menu-item dropdown role-admin-only">
                 <span>계정관리 ▾</span>
                 <div class="dropdown-menu">
                     <a href="/admin/memberAddUI">계정 등록</a>
@@ -136,7 +124,6 @@
             <span id="tb-branchLabel"></span>
             <span class="store-name" id="tb-storeName"></span>
             <span class="name" id="tb-managerName"></span>
-
             <span class="logout-btn" id="logoutBtn">로그아웃</span>
         </div>
     </div>

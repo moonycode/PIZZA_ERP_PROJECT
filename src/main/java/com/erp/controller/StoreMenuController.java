@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 
 @RequiredArgsConstructor
 @Controller
-public class storeMenuController {
+public class StoreMenuController {
 
     @GetMapping("/store/storeMenu")
     private String storeMenu(

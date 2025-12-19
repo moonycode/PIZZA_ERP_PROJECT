@@ -62,15 +62,12 @@
 
 /* =========================
  *  fetchUtil (JSON/텍스트 안전)
- *  - ✅ res.ok가 아니면 action을 실행하지 않아서
- *    화면 JS가 "성공 데이터"로 가정하고 터지는 문제를 막음
  * ========================= */
 function fetchUtil(url, action, method="GET", data=null){
     const options = { method: method, headers: {} };
 
     if (data instanceof FormData) {
         options.body = data;
-        // FormData는 Content-Type 자동 설정
     } else if (method !== "GET" && data !== null) {
         options.headers["Content-Type"] = "application/json";
         options.body = JSON.stringify(data);
@@ -79,18 +76,13 @@ function fetchUtil(url, action, method="GET", data=null){
     fetch(url, options)
         .then(async res => {
             const ct = (res.headers.get("content-type") || "");
-            let body;
+            let body = ct.includes("application/json") ? await res.json() : await res.text();
 
-            if (ct.includes("application/json")) body = await res.json();
-            else body = await res.text();
-
-            // ✅ 실패 응답이면 action 호출 안 함 (페이지 깨짐 방지)
             if (!res.ok) {
                 console.error("[fetchUtil] FAIL", res.status, url, body);
                 return;
             }
 
-            // 기존 코드 호환: 객체/배열이면 status/ok 붙여주기
             if (body && typeof body === "object") {
                 body.status = res.status;
                 body.ok = res.ok;
@@ -106,6 +98,7 @@ function fetchUtil(url, action, method="GET", data=null){
 
 /* =========================
  *  공통 Alert/유틸/페이지네이션
+ *  ✅ id 통일: #pager 기준 (혹시 남아있으면 #pagination도 같이 지원)
  * ========================= */
 function showAlert(message, onConfirm, modal) {
     let modalId = "#alertModal";
@@ -122,18 +115,18 @@ function showAlert(message, onConfirm, modal) {
 function isEmpty(value) { return !value || value.trim() === ""; }
 
 let currentPage = 1;
-$(document).on("click", "#pagination .page-link", function () {
+$(document).on("click", "#pager .page-link, #pagination .page-link", function () {
     const page = $(this).data("page");
     currentPage = page;
-    const current = $("#pagination .active a").data("page");
+    const current = $("#pager .active a, #pagination .active a").data("page");
 
     if (page === "prev") { if (current > 1) loadPage(current - 1); return; }
     if (page === "next") { loadPage(current + 1); return; }
     if (!isNaN(page)) { loadPage(page); }
 });
 
-function updatePaginationUI(currentPage, totalPages) {
-    const pag = $("#pagination");
+function updatePaginationUI(currentPage, totalPages, targetSelector="#pager") {
+    const pag = $(targetSelector);
     pag.empty();
 
     const blockSize = 5;
@@ -164,7 +157,25 @@ function updatePaginationUI(currentPage, totalPages) {
 
 
 /* =========================
+ *  로그인 페이지 가드
+ *  - 로그인 상태(토큰 유효)면 /loginView로 못 들어가고 홈으로 이동
+ * ========================= */
+$(function(){
+    if (location.pathname !== "/loginView") return;
+    if (!window.Auth || !window.Auth.getToken()) return;
+
+    fetchUtil("/api/me", function(me){
+        if (!me || !me.ok) return;
+
+        const isStore = me.role === "ROLE_STORE";
+        location.href = isStore ? "/store/storeSalesMain" : "/manager/salesMain";
+    });
+});
+
+
+/* =========================
  *  툴바 초기화 (/api/me로 역할/이름 표시)
+ *  ✅ data-roles 제거하고 class 토글만 사용
  * ========================= */
 $(function(){
     const $tb = $("#erp-toolbar");
@@ -175,29 +186,26 @@ $(function(){
     });
 
     function applyRole(role){
-        $("[data-roles]").each(function(){
-            const roles = (($(this).attr("data-roles") || "")).split(",").map(s => s.trim());
-            if (roles.includes(role)) $(this).show();
-            else $(this).hide();
-        });
+        const isStore   = (role === "ROLE_STORE");
+        const isManager = (role === "ROLE_MANAGER");
+        const isAdmin   = (role === "ROLE_ADMIN");
+        const isHQ      = (!isStore); // MANAGER/ADMIN
 
-        $(".dropdown-menu a[data-roles]").each(function(){
-            const roles = (($(this).attr("data-roles") || "")).split(",").map(s => s.trim());
-            if (roles.includes(role)) $(this).show();
-            else $(this).hide();
-        });
-
-        $(".dropdown-menu a:not([data-roles])").show();
+        $(".role-store-only").toggle(isStore);
+        $(".role-hq-only").toggle(isHQ);
+        $(".role-manager-only").toggle(isManager);
+        $(".role-admin-only").toggle(isAdmin);
     }
 
     fetchUtil("/api/me", function(me){
         if (!me || !me.ok) return;
 
         const role = me.role;
+        const isStore = (role === "ROLE_STORE");
 
         applyRole(role);
 
-        if (role === "ROLE_STORE") {
+        if (isStore) {
             $("#tb-branchLabel").text("");
             $("#tb-storeName").text(me.storeName || "");
         } else {
@@ -206,12 +214,13 @@ $(function(){
         }
         $("#tb-managerName").text(me.managerName || "");
 
-        if (role === "ROLE_STORE") {
-            $("#tb-logoLink").attr("href", "/store/storeSalesMain");
-            $("#tb-salesHomeLink").attr("href", "/store/storeSalesMain");
-        } else {
-            $("#tb-logoLink").attr("href", "/manager/salesMain");
-            $("#tb-salesHomeLink").attr("href", "/manager/salesMain");
-        }
+        // ✅ 링크는 id 1개씩만 두고 역할별로 href 교체
+        const salesHome = isStore ? "/store/storeSalesMain" : "/manager/salesMain";
+        $("#tb-logoLink").attr("href", salesHome);
+        $("#tb-salesHomeLink").attr("href", salesHome);
+
+        $("#tb-storeItemLink").attr("href", isStore ? "/store/stock/storeItem" : "/manager/stock/storeItem");
+        $("#tb-storeStockLink").attr("href", isStore ? "/store/stock/storeStock" : "/manager/stock/storeStock");
+        $("#tb-storeMenuLink").attr("href", isStore ? "/store/storeMenu" : "/manager/storeMenu");
     });
 });
